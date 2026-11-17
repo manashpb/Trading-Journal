@@ -4,6 +4,7 @@ import { createTrade, fetchProfiles } from '../api';
 import type { Instrument, TagCategory, TradeProfile } from '../types';
 import { parseTextTrade, selectedTextTags, toggleTextTag, tradeTemplate } from '../utils/textTrade';
 import { fmtPnl } from '../utils/format';
+import { subscribeProfileChanges } from '../utils/profileEvents';
 
 interface Props {
   instruments: Instrument[];
@@ -27,21 +28,50 @@ export default function TextTradeEntry({ instruments, categories, ready, loadErr
   const [saveError, setSaveError] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const initialized = useRef(false);
-  useEffect(() => { fetchProfiles().then(setProfiles).catch(e => setLoadError(e.message)); }, []);
+  const generated = useRef('');
+  const [templateNotice, setTemplateNotice] = useState('');
+  useEffect(() => {
+    let active = true;
+    async function refresh() {
+      try {
+        const latest = await fetchProfiles();
+        if (active) { setProfiles(previous => JSON.stringify(previous) === JSON.stringify(latest) ? previous : latest); setLoadError(''); }
+      } catch (e) { if (active) setLoadError((e as Error).message); }
+    }
+    void refresh();
+    const unsubscribe = subscribeProfileChanges(refresh);
+    return () => { active = false; unsubscribe(); };
+  }, []);
   const context = useMemo(() => ({ instruments, categories, profiles }), [instruments, categories, profiles]);
   const loaded = ready && profiles.length > 0;
   useEffect(() => {
     if (loaded && !initialized.current) {
       initialized.current = true;
-      if (!draft) onDraft(tradeTemplate(profiles.find(p => p.id === profile) || profiles[0], context));
+      if (!draft) { generated.current = tradeTemplate(profiles.find(p => p.id === profile) || profiles[0], context); onDraft(generated.current); }
     }
   }, [loaded, draft, profiles, profile, context, onDraft]);
   const parsed = useMemo(() => loaded && draft ? parseTextTrade(draft, context) : { errors: [] }, [loaded, draft, context]);
   const selected = useMemo(() => selectedTextTags(draft), [draft]);
   const p = parsed.payload;
-  function loadTemplate() {
+  useEffect(() => {
+    if (!loaded || !generated.current) return;
+    // Only replace an untouched generated template; user-entered trades stay intact.
+    const oldProfile = generated.current.match(/^profile: (.+)$/m)?.[1];
+    const current = profiles.find(p => p.id === oldProfile);
+    if (!current) return;
+    const next = tradeTemplate(current, context);
+    if (next === generated.current) return;
+    if (draft === generated.current) { generated.current = next; onDraft(next); setTemplateNotice(''); }
+    else setTemplateNotice('Recording profiles have changed. Your draft has been kept. Load template to use the latest fields.');
+  }, [loaded, profiles, context, draft, onDraft]);
+  async function loadTemplate() {
     if (draft && !window.confirm('Replace the current text with a fresh template? Download it first if you want to keep a copy.')) return;
-    onDraft(tradeTemplate(profiles.find(p => p.id === profile) || profiles[0], context));
+    try {
+      const latest = await fetchProfiles();
+      setProfiles(latest); setLoadError('');
+      generated.current = tradeTemplate(latest.find(p => p.id === profile) || latest[0], { ...context, profiles: latest });
+      onDraft(generated.current); setTemplateNotice('');
+    } catch (e) { setLoadError((e as Error).message); }
   }
   function download() {
     const url = URL.createObjectURL(new Blob([draft], { type: 'text/yaml;charset=utf-8' }));
@@ -73,13 +103,14 @@ export default function TextTradeEntry({ instruments, categories, ready, loadErr
   return <div className="text-trade-entry">
     <div className="modal-body">
     <p className="text-muted">Edit the YAML below or load a .yaml / .txt file. Lines beginning with # are comments. Times are IST. Form and Text keep separate drafts; this tab creates the text draft.</p>
-    {loadError && <p role="alert" className="rule-warning">Could not load profiles: {loadError}. Close and reopen the window to retry.</p>}
+    {loadError && <p role="alert" className="rule-warning">Could not load profiles: {loadError}. Click Load template to retry.</p>}
+    {templateNotice && <p role="status" className="rule-warning">{templateNotice}</p>}
     {configError && <p role="alert" className="rule-warning">Could not load instruments or tags: {configError}. Close and reopen the window to retry.</p>}
     {!ready && !configError && <p role="status">Loading instruments and tags…</p>}
     <div className="text-trade-toolbar">
       <label htmlFor="text-trade-profile">Template profile</label>
       <select id="text-trade-profile" className="select" value={profile} disabled={!loaded || saving} onChange={e => setProfile(e.target.value)}>
-        {profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        {profiles.map(p => <option key={p.id} value={p.id}>{p.name} · v{p.version}</option>)}
       </select>
       <button type="button" className="btn btn-sm" disabled={!loaded || saving} onClick={loadTemplate}>Load template</button>
       <button type="button" className="btn btn-sm" disabled={!draft || saving} onClick={download}>Download text</button>

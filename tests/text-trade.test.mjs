@@ -66,6 +66,30 @@ for (const p of profiles) {
   assert.doesNotMatch(parse(template).errors.join('\n'), /unknown field|expected a mapping|must be unique/);
   for (const f of p.fields.filter(f => f.type === 'select')) for (const opt of f.options) assert.ok(template.includes(JSON.stringify(opt)));
 }
+// Saved profile revisions, including additions, removals and dropdown changes,
+// are the source of truth for generated text and parser validation.
+const revised = { ...profiles.find(p => p.id === 'options_scalping'), version: 9, fields: [
+  { key: 'newSignal', label: 'Latest signal', type: 'select', options: ['Ready', 'Wait'] },
+  { key: 'distance', label: 'Distance', type: 'number' },
+] };
+const revisedContext = { ...ctx, profiles: ctx.profiles.map(p => p.id === revised.id ? revised : p) };
+const revisedText = tradeTemplate(revised, revisedContext);
+assert.match(revisedText, /Options scalping .* v9/);
+assert.match(revisedText, /newSignal:/);
+assert.match(revisedText, /distance:/);
+assert.match(revisedText, /"Ready".*"Wait"/);
+assert.doesNotMatch(revisedText, /supportPrice:|planned_risk:|capital_committed:|source:|legs:|review:/);
+const propText = tradeTemplate(profiles.find(p => p.id === 'prop'), ctx);
+assert.doesNotMatch(propText, /costs:|observed_at:|thesis:|legs:|review:/);
+assert.match(propText, /stage:/);
+const completedRevision = revisedText.replace('instrument: ""', 'instrument: "TEST: #1"')
+  .replace('entry_time: ""', 'entry_time: "2026-11-17 09:30"')
+  .replace('entry_price:', 'entry_price: 100').replace('quantity:', 'quantity: 2')
+  .replace('newSignal:', 'newSignal: Ready');
+const revisedResult = parseTextTrade(completedRevision, revisedContext);
+assert.deepEqual(revisedResult.errors, []);
+assert.equal(revisedResult.payload.framework.templateVersion, 9);
+assert.deepEqual(revisedResult.payload.framework.fields, revised.fields);
 const leg = `  - symbol: TEST
     asset_type: Option
     side: Buy
@@ -87,3 +111,35 @@ const scalp = base.replace('profile: prop', 'profile: options_scalping').replace
 assert.deepEqual(parse(scalp).errors, []);
 bad(scalp.replace('delta: 0.5', 'delta: 1.5'), /between -1 and 1/);
 console.log('Text trade parser, templates, tags, dates, and strategy validation passed');
+
+// Profile updates are event-driven, including other tabs, with no periodic work.
+const eventSource = await readFile(new URL('../client/src/utils/profileEvents.ts', import.meta.url), 'utf8');
+const eventCode = ts.transpileModule(eventSource, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
+const { notifyProfilesChanged, subscribeProfileChanges } = await import('data:text/javascript;base64,' + Buffer.from(eventCode).toString('base64'));
+const previousWindow = globalThis.window;
+const fakeWindow = new EventTarget();
+let storedRevision;
+fakeWindow.localStorage = { setItem: (key, value) => { storedRevision = { key, value }; } };
+globalThis.window = fakeWindow;
+try {
+  let updates = 0;
+  const unsubscribe = subscribeProfileChanges(() => updates++);
+  assert.equal(updates, 0);
+  notifyProfilesChanged();
+  assert.equal(updates, 1);
+  assert.equal(storedRevision.key, 'journal:profiles-revision');
+  assert.ok(storedRevision.value);
+  const storageEvent = key => Object.assign(new Event('storage'), { key });
+  fakeWindow.dispatchEvent(storageEvent('unrelated'));
+  assert.equal(updates, 1);
+  fakeWindow.dispatchEvent(storageEvent(storedRevision.key));
+  assert.equal(updates, 2);
+  fakeWindow.localStorage.setItem = () => { throw new Error('Storage disabled'); };
+  notifyProfilesChanged();
+  assert.equal(updates, 3);
+  unsubscribe();
+  notifyProfilesChanged();
+  fakeWindow.dispatchEvent(storageEvent(storedRevision.key));
+  assert.equal(updates, 3);
+} finally { globalThis.window = previousWindow; }
+console.log('Profile save notifications, cross-tab updates, storage fallback and cleanup passed');

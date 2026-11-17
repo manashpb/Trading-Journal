@@ -82,3 +82,5 @@ The shared login portal and Nginx routing are owned by [VCCL Workspace](../works
 | `NODE_ENV` | Set `production` for hosting; credentials are then required |
 
 Use HTTPS at the reverse proxy. Authentication protects frontend, API and images; `/api/health` returns only health status and stays public. This is a single-owner journal without separate user accounts or tenant isolation.
+
+Text templates use the current saved recording profile fields and dropdown choices. Saving a new recording profile version notifies the text editor in the same window and other journal tabs in the same browser, which fetch the updated profiles once. There is no polling or focus refresh. Opening the editor or clicking Load template also fetches the latest profiles. Untouched generated text refreshes automatically. Edited drafts are preserved with a notice to load the new template. Profile versions appear in the selector and generated text. Simplified prop and scalping templates follow their recording forms; existing text files remain supported.

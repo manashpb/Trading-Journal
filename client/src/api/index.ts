@@ -1,3 +1,4 @@
+import { notifyProfilesChanged } from '../utils/profileEvents';
 import type { TradeProfile, AnalysisField, Instrument, TagCategory, Trade, TradeFilters } from '../types';
 
 // Relative so the app works from any origin (local dev proxied by Vite, prod served by Nginx)
@@ -100,4 +101,8 @@ export async function deleteSnapshot(snapshotId: number): Promise<void> {
 // ── CSV export ────────────────────────────────────────────
 export const SNAPSHOT_BASE_URL = '';
 export const fetchProfiles = () => request<TradeProfile[]>('/profiles');
-export const saveProfile = (id: string, fields: AnalysisField[]) => request('/profiles/' + id, { method: 'PUT', body: JSON.stringify({ fields }) });
+export async function saveProfile(id: string, fields: AnalysisField[]) {
+  const result = await request('/profiles/' + id, { method: 'PUT', body: JSON.stringify({ fields }) });
+  notifyProfilesChanged();
+  return result;
+}

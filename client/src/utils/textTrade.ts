@@ -7,10 +7,12 @@ const quote = (v: unknown) => JSON.stringify(v);
 const assets = ['Option', 'Equity', 'Futures', 'CFD'];
 export function tradeTemplate(profile: TradeProfile, ctx: TextContext): string {
   const asset = profile.id.startsWith('options') ? 'Option' : profile.id === 'cash' ? 'Equity' : 'CFD';
+  const simple = profile.id === 'prop' || profile.id === 'options_scalping';
   const lines = [
     '# New trade · YAML · blank optional values mean not recorded.',
     '# Quote names containing # or : . Times use IST: YYYY-MM-DD HH:mm.',
     '# Select a profile above and click Load template to generate its fields.',
+    `# Recording profile: ${profile.name} · v${profile.version}`,
     '# Profiles: ' + ctx.profiles.map(p => p.id).join(' | '),
     `profile: ${profile.id}`,
     '# Instruments: ' + ctx.instruments.map(i => quote(i.name)).join(' | '),
@@ -23,10 +25,13 @@ export function tradeTemplate(profile: TradeProfile, ctx: TextContext): string {
     'entry_price: # Required unless legs are supplied', 'quantity: # Required unless legs are supplied',
     'stop_loss:', 'target:', '# Options: Open | Closed', 'status: Open',
     'exit_time: # Required when Closed', 'exit_price: # Required when Closed without legs',
-    'costs: 0', 'multiplier: # Defaults to instrument point value', 'planned_risk:', 'capital_committed:',
+    ...(profile.id !== 'prop' ? ['costs: 0'] : []),
+    'multiplier: # Defaults to instrument point value',
+    ...(!simple ? ['planned_risk:', 'capital_committed:'] : []),
   ];
   if (profile.id === 'options_scalping') lines.push('# Options: CE | PE', 'option_type:', 'strike:', 'delta: # -1 to 1');
-  lines.push('observed_at: # IST date/time', 'source: ""', 'thesis: |', '  ', 'analysis:');
+  if (profile.id !== 'prop') lines.push('observed_at: # IST date/time', ...(!simple ? ['source: ""'] : []), 'thesis: |', '  ');
+  lines.push('analysis:');
   for (const f of profile.fields) {
     lines.push(`  # ${f.label}${f.options ? ' · Options: ' + f.options.map(quote).join(' | ') : ' · ' + f.type}`, `  ${f.key}:`);
   }
@@ -37,8 +42,9 @@ export function tradeTemplate(profile: TradeProfile, ctx: TextContext): string {
   if (profile.id === 'options_hedged') {
     lines.push('# At least two legs. Duplicate a leg block to add more.', '# Leg asset_type: Option | Equity | Futures | CFD; side: Buy | Sell; option_type: Call | Put', 'legs:');
     for (const side of ['Buy', 'Sell']) lines.push('  - symbol: ""', '    asset_type: Option', `    side: ${side}`, '    expiry: "" # YYYY-MM-DD', '    option_type: Call', '    strike:', '    quantity:', '    multiplier: 1', '    entry_price:', '    exit_price:', '    entry_time:', '    exit_time:');
-  } else lines.push('# Optional legs use symbol, asset_type, side, expiry, option_type, strike,', '# quantity, multiplier, entry_price, exit_price, entry_time, exit_time.', '# Leg dropdowns: asset_type = Option | Equity | Futures | CFD; side = Buy | Sell; option_type = Call | Put', 'legs: []');
-  lines.push('comments: |', '  ', 'adjustments: |', '  ', 'exit_reason: ""', 'review: |', '  ');
+  } else if (!simple) lines.push('# Optional legs use symbol, asset_type, side, expiry, option_type, strike,', '# quantity, multiplier, entry_price, exit_price, entry_time, exit_time.', '# Leg dropdowns: asset_type = Option | Equity | Futures | CFD; side = Buy | Sell; option_type = Call | Put', 'legs: []');
+  lines.push('comments: |', '  ');
+  if (!simple) lines.push('adjustments: |', '  ', 'exit_reason: ""', 'review: |', '  ');
   return lines.join('\n') + '\n';
 }
 
