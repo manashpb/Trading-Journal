@@ -84,3 +84,21 @@ The shared login portal and Nginx routing are owned by [VCCL Workspace](../works
 Use HTTPS at the reverse proxy. Authentication protects frontend, API and images; `/api/health` returns only health status and stays public. This is a single-owner journal without separate user accounts or tenant isolation.
 
 Text templates use the current saved recording profile fields and dropdown choices. Saving a new recording profile version notifies the text editor in the same window and other journal tabs in the same browser, which fetch the updated profiles once. There is no polling or focus refresh. Opening the editor or clicking Load template also fetches the latest profiles. Untouched generated text refreshes automatically. Edited drafts are preserved with a notice to load the new template. Profile versions appear in the selector and generated text. Simplified prop and scalping templates follow their recording forms; existing text files remain supported.
+
+## Options scalping (AOC) recording profile
+
+The new options_scalping_capture profile accepts the same clean YAML fields as
+the Backtest Journal, including editable quantity (default 65 units), signed
+optional distance_from_safe_level, and comments headed Market conditions,
+Entry reason and Analysis. Form and YAML views share a draft. Pasting YAML
+comments fills the separate Comments box. Tags and screenshots use this journal's
+own data; no backtest records are imported. Screenshots can be pasted directly
+and are saved with the trade. The configured option instrument is selected
+outside YAML because the AOC capture format does not identify the underlying.
+
+New Trade defaults to this profile. Change recording profile opens the other
+recording profiles. The original options_scalping profile and its historical
+frameworks remain unchanged. New captured context is stored in framework.capture
+and is shown in trade details. New captures use unit-price accounting with a
+multiplier of 1; quantity is applied once. Existing saved accounting settings
+and notes are preserved when editing. No existing trades are converted.

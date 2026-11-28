@@ -1,3 +1,4 @@
+import ScalpYamlEntry from './ScalpYamlEntry';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { createTrade, fetchProfiles } from '../api';
@@ -100,6 +101,7 @@ export default function TextTradeEntry({ instruments, categories, ready, loadErr
     } catch (e) { setSaveError((e as Error).message); toast.error((e as Error).message); }
     finally { onSaving(false); }
   }
+  if(profile==='options_scalping_capture')return <ScalpYamlEntry instruments={instruments} categories={categories} onBusy={onSaving} onSaved={onSaved} onClose={onClose} onOtherProfile={()=>setProfile('prop')} />;
   return <div className="text-trade-entry">
     <div className="modal-body">
     <p className="text-muted">Edit the YAML below or load a .yaml / .txt file. Lines beginning with # are comments. Times are IST. Form and Text keep separate drafts; this tab creates the text draft.</p>

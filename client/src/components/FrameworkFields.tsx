@@ -4,7 +4,7 @@ import { fetchProfiles } from '../api';
 import type { Framework, Leg, Trade, TradeProfile } from '../types';
 
 export const emptyFramework = (): Framework => ({ templateVersion: 1, fields: [], analysis: {}, observedAt: '', source: '', thesis: '', exitReason: '', review: '', adjustments: '', legs: [] });
-export const profileNames: Record<string, string> = { prop: 'Prop trades', options_scalping: 'Options scalping', options_hedged: 'Options positional hedge', cash: 'Cash stocks' };
+export const profileNames: Record<string, string> = { options_scalping_capture: 'Options scalping (AOC)', prop: 'Prop trades', options_scalping: 'Options scalping', options_hedged: 'Options positional hedge', cash: 'Cash stocks' };
 export function FrameworkFields({ value, onChange }: { value: Partial<Trade>; onChange: (v: Partial<Trade>) => void }) {
   const [profiles, setProfiles] = useState<TradeProfile[]>([]);
   const [error, setError] = useState('');

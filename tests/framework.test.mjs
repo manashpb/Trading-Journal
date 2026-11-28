@@ -29,7 +29,7 @@ try {
   assert.equal((await fetch(base+'/trades')).status,401);
   const html = await fetch(base+'/trades',{headers:{Authorization:'Basic '+Buffer.from('test:test-password').toString('base64')}});
   assert.equal(html.status,200); assert.match(await html.text(), /<div id="root">/);
-  const profiles = await request('/api/profiles'); assert.equal(profiles.length,4);
+  const profiles = await request('/api/profiles'); assert.equal(profiles.length,5);
   const instrument = await request('/api/instruments','POST',{name:'TEST',type:'Option',pointValue:1});
   await request('/api/instruments','POST',{name:'Bad',type:'Option',pointValue:0},400);
   const common = {instrumentId:instrument.id,direction:'Long',contractType:'Option',entryDateTime:'2026-10-09T04:00:00Z',entryPrice:100,quantity:1,exitDateTime:'2026-10-09T05:00:00Z',exitPrice:110,status:'Closed',account:'Test',costs:5,plannedRisk:100};
@@ -67,6 +67,16 @@ try {
   assert.equal((await request('/api/trades/'+scalpId)).framework.delta,0.6);
   for (const patch of [{optionType:'invalid'},{strike:0},{delta:1.1},{delta:-1.1}]) await request('/api/trades','POST',{...scalp,framework:{...scalp.framework,...patch}},400);
   await request('/api/trades','POST',{...common,profile:'options_scalping',assetType:'Option',holdingStyle:'Swing',framework:{legs:[leg]}},400);
+  const capture = {spot_entry:25010,spot_exit:24950,delta_entry:-0.45,ce_oi_change_pct:60,pe_oi_change_pct:40,support_strike:24900,resistance_strike:25000,sr_distance_strikes:2,support_basis:['volume','oi'],resistance_basis:['oi_change'],distance_from_safe_level:-12.5};
+  const captureInput={...common,slPrice:90,targetPrice:120,profile:'options_scalping_capture',quantity:65,costs:0,framework:{optionType:'PE',strike:25000,delta:-0.45,analysis:{},legs:[],capture},comments:'Market conditions:\nEntry reason:\nAnalysis:'};
+  await request('/api/trades','POST',{...captureInput,framework:{...captureInput.framework,capture:undefined}},400);
+  const captured=await request('/api/trades','POST',captureInput);
+  const capturedSaved=await request('/api/trades/'+captured.id);
+  assert.deepEqual(capturedSaved.framework.capture,capture);assert.equal(capturedSaved.pnl,650);assert.equal(capturedSaved.quantity,65);
+  assert.equal(capturedSaved.comments,captureInput.comments);
+  await request('/api/trades/'+captured.id,'PUT',{...capturedSaved,framework:{...capturedSaved.framework,capture:{...capture,distance_from_safe_level:null}}});
+  assert.equal((await request('/api/trades/'+captured.id)).framework.capture.distance_from_safe_level,undefined);
+  for(const patch of [{delta_entry:3},{ce_oi_change_pct:101},{support_basis:['bad']},{distance_from_safe_level:'12'}])await request('/api/trades','POST',{...captureInput,framework:{...captureInput.framework,capture:{...capture,...patch}}},400);
   const executions = [{action:'Entry',time:'2026-10-09T04:00:00Z',quantity:10,price:100,costs:1},{action:'Exit',time:'2026-10-09T04:30:00Z',quantity:4,price:120,costs:1}];
   const partial = await request('/api/trades','POST',{...common,status:'Open',exitDateTime:null,exitPrice:null,profile:'options_scalping',assetType:'Option',framework:{legs:[{...leg,exitPrice:null,markPrice:110,executions}]}});
   const result = await request('/api/trades/'+partial.id); assert.equal(result.realisedPnl,73); assert.equal(result.unrealisedPnl,60); assert.equal(result.pnl,null);

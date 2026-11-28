@@ -1,5 +1,13 @@
 [
   {
+    "id": "options_scalping_capture",
+    "name": "Options scalping (AOC)",
+    "holdingStyles": [
+      "Intraday"
+    ],
+    "fields": []
+  },
+  {
     "id": "options_scalping",
     "name": "Options scalping",
     "holdingStyles": [
@@ -129,7 +137,7 @@
       },
       {
         "key": "ivp",
-        "label": "IV percentile (0–100)",
+        "label": "IV percentile (0\u2013100)",
         "type": "number"
       },
       {
