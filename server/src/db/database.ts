@@ -96,6 +96,7 @@ export class Database {
   async migrateFramework() {
     const columns = await this.all('PRAGMA table_info(trades)');
     const additions: Record<string, string> = {
+      participation: "TEXT NOT NULL DEFAULT 'taken'",skipReason:"TEXT NOT NULL DEFAULT ''",identifiedAfterOutcome:'INTEGER NOT NULL DEFAULT 0',
       profile: "TEXT NOT NULL DEFAULT 'prop'", holdingStyle: "TEXT NOT NULL DEFAULT 'Intraday'",
       assetType: "TEXT NOT NULL DEFAULT 'CFD'", account: "TEXT NOT NULL DEFAULT 'Personal'",
       strategy: "TEXT NOT NULL DEFAULT ''", plannedRisk: 'REAL', costs: 'REAL NOT NULL DEFAULT 0',

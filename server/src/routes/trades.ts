@@ -1,3 +1,4 @@
+import {validateParticipation} from './participation.js';
 import express, { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import path from 'path';
@@ -34,6 +35,7 @@ export function tradeRoutes(db: Database): Router {
     return {
       ...t,
       ...enrichTrade(t),
+      identifiedAfterOutcome:!!t.identifiedAfterOutcome,
       tags: Array.isArray(t.tags) ? t.tags.map(Number) : (t.tagIds ? String(t.tagIds).split(',') : []).map(Number),
       tagNames: Array.isArray(t.tagNames) ? t.tagNames : t.tagNames ? String(t.tagNames).split(',') : [],
       snapshots: snaps,
@@ -62,6 +64,12 @@ export function tradeRoutes(db: Database): Router {
       const params: any[] = [];
       if (startDate) { sql += ` AND date(t.entryDateTime) >= date(?)`; params.push(startDate); }
       if (endDate) { sql += ` AND date(t.entryDateTime) <= date(?)`; params.push(endDate); }
+      if(req.query.participation){
+        const participation=String(req.query.participation);
+        if(!['taken','skipped_uncertain','missed','skipped_rule_based','observed'].includes(participation))return res.status(400).json({error:'Invalid participation filter'});
+        sql+=participation==='observed'?" AND t.participation != 'taken'":' AND t.participation = ?';
+        if(participation!=='observed')params.push(participation);
+      }
       if (status) { sql += ` AND t.status = ?`; params.push(status); }
       if (contractType) { sql += ` AND t.contractType = ?`; params.push(contractType); }
       if (instrumentId) { sql += ` AND t.instrumentId = ?`; params.push(instrumentId); }
@@ -103,6 +111,7 @@ export function tradeRoutes(db: Database): Router {
       const isClosed = status === 'Closed' && exitPrice != null;
       const existing = req.method === 'PUT' ? await db.get('SELECT * FROM trades WHERE id=?', [(req.params as Record<string, string>).id]) : null;
       if (req.method === 'PUT' && !existing) return res.status(404).json({ error: 'Trade not found' });
+      const participation=validateParticipation(req.body,existing);
       const extra = await validateFramework(db, req.body, inst, existing);
       const pnl = extra.pnl !== undefined ? extra.pnl : isClosed ? calcPnl(direction, entryPrice, exitPrice, quantity, inst.pointValue) : null;
 
@@ -120,6 +129,7 @@ export function tradeRoutes(db: Database): Router {
       }
 
       await saveFramework(result.lastID, extra, run);
+      await run('UPDATE trades SET participation=?,skipReason=?,identifiedAfterOutcome=? WHERE id=?',[participation.participation,participation.skipReason,participation.identifiedAfterOutcome,result.lastID]);
       return result;
       });
       res.json({ id: result.lastID });
@@ -138,6 +148,7 @@ export function tradeRoutes(db: Database): Router {
       const isClosed = status === 'Closed' && exitPrice != null;
       const existing = req.method === 'PUT' ? await db.get('SELECT * FROM trades WHERE id=?', [(req.params as Record<string, string>).id]) : null;
       if (req.method === 'PUT' && !existing) return res.status(404).json({ error: 'Trade not found' });
+      const participation=validateParticipation(req.body,existing);
       const extra = await validateFramework(db, req.body, inst, existing);
       const pnl = extra.pnl !== undefined ? extra.pnl : isClosed ? calcPnl(direction, entryPrice, exitPrice, quantity, inst.pointValue) : null;
 
@@ -158,6 +169,7 @@ export function tradeRoutes(db: Database): Router {
 
       }
       await saveFramework(Number((req.params as Record<string, string>).id), extra, run);
+      await run('UPDATE trades SET participation=?,skipReason=?,identifiedAfterOutcome=? WHERE id=?',[participation.participation,participation.skipReason,participation.identifiedAfterOutcome,req.params.id]);
       });
       res.json({ id: Number((req.params as Record<string, string>).id) });
     } catch (error) {

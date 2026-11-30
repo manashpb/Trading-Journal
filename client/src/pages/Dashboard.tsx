@@ -9,6 +9,8 @@ import { fetchTrades } from '../api';
 import type { Trade } from '../types';
 import { fmtMoney, fmtPnl, fmtIST, istDateKey, pnlClass } from '../utils/format';
 
+import {participationLabels,selectParticipation} from '../../../shared/participation.js';
+
 const UP = '#34d399';
 const DOWN = '#f87171';
 const MUTED = '#94a3b8';
@@ -25,8 +27,9 @@ interface DayStat {
 export default function Dashboard() {
   const [allTrades, setTrades] = useState<Trade[]>([]);
   const [profile, setProfile] = useState('');
+  const [participation,setParticipation]=useState('taken');
   const [account, setAccount] = useState('');
-  const trades = useMemo(() => allTrades.filter(t => (!profile || t.profile === profile) && (!account || t.account === account)), [allTrades, profile, account]);
+  const trades = useMemo(() => selectParticipation(allTrades,participation).filter(t => (!profile || t.profile === profile) && (!account || t.account === account)), [allTrades, participation, profile, account]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -61,11 +64,13 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="filters-bar"><div className="form-field"><label>Profile</label><select className="select" value={profile} onChange={e => setProfile(e.target.value)}><option value="">All profiles</option>{Object.entries(profileNames).map(([id,name]) => <option key={id} value={id}>{name}</option>)}</select></div><div className="form-field"><label>Account</label><select className="select" value={account} onChange={e => setAccount(e.target.value)}><option value="">All accounts (INR)</option>{[...new Set(allTrades.map(t => t.account || 'Personal'))].map(a => <option key={a}>{a}</option>)}</select></div></div>
+      <div className="filters-bar"><label className="form-field">Participation<select aria-label="Dashboard participation" className="select" value={participation} onChange={e=>setParticipation(e.target.value)}><option value="taken">Taken — actual performance</option><option value="observed">Observed — hypothetical review</option>{Object.entries(participationLabels).filter(([id])=>id!=='taken').map(([id,label])=><option key={id} value={id}>{label} — hypothetical</option>)}</select></label><div className="form-field"><label>Profile</label><select className="select" value={profile} onChange={e => setProfile(e.target.value)}><option value="">All profiles</option>{Object.entries(profileNames).map(([id,name]) => <option key={id} value={id}>{name}</option>)}</select></div><div className="form-field"><label>Account</label><select className="select" value={account} onChange={e => setAccount(e.target.value)}><option value="">All accounts (INR)</option>{[...new Set(allTrades.map(t => t.account || 'Personal'))].map(a => <option key={a}>{a}</option>)}</select></div></div>
+      <p role="status" className="sub">{participation==='taken'?'Actual results: Taken trades only. Skipped and missed setups are excluded from all totals and charts.':'Hypothetical review only: every total and chart below uses observed trades, separate from actual trading performance.'}</p>
+      {participation!=='taken'&&<section className="card"><h3>Observed trades by participation and skipping reason</h3><table className="table"><thead><tr><th>Participation / reason</th><th>Closed</th><th>Hypothetical net P&amp;L</th><th>Identified after outcome</th></tr></thead><tbody>{[...new Set(trades.map(t=>JSON.stringify([t.participation,t.skipReason])))].map(key=>{const [p,reason]=JSON.parse(key);const group=trades.filter(t=>t.participation===p&&t.skipReason===reason);const closed=group.filter(t=>t.status==='Closed'&&t.pnl!=null);return <tr key={key}><td>{participationLabels[p]} · {reason}</td><td>{closed.length}</td><td>{fmtPnl(closed.reduce((sum,t)=>sum+(t.pnl||0),0))}</td><td>{group.filter(t=>t.identifiedAfterOutcome).length}</td></tr>;})}</tbody></table></section>}
       {/* KPI tiles */}
       <div className="stats-grid">
         <StatTile label="Total Trades" value={String(stats.total)} hint={`${stats.open} open`} />
-        <StatTile label="Net PnL" value={fmtMoney(stats.netPnl)} valueClass={pnlClass(stats.netPnl)} hint={`${stats.wins}W / ${stats.losses}L`} />
+        <StatTile label={participation==='taken'?'Net PnL':'Hypothetical net PnL'} value={fmtMoney(stats.netPnl)} valueClass={pnlClass(stats.netPnl)} hint={`${stats.wins}W / ${stats.losses}L`} />
         <StatTile label="Win Rate" value={`${stats.winRate}%`} />
         <StatTile label="Profit Factor" value={stats.profitFactor} hint="gross win / gross loss" />
         <StatTile label="Avg Win" value={fmtMoney(stats.avgWin)} valueClass="text-up" />

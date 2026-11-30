@@ -8,8 +8,8 @@ import { parseDocument, isMap } from 'yaml';
 import { scalpKeys } from '../utils/scalpYaml';
 import { scalpLabels, basisLabels } from '../utils/scalpFields';
 
-export default function ScalpYamlEntry({ instruments, categories, trade, onSaved, onClose, onOtherProfile, onBusy }: {
-  instruments: Instrument[]; categories: TagCategory[]; trade?: Trade | null;
+export default function ScalpYamlEntry({ participation, instruments, categories, trade, onSaved, onClose, onOtherProfile, onBusy }: {
+  participation:Partial<Trade>; instruments: Instrument[]; categories: TagCategory[]; trade?: Trade | null;
   onSaved: () => void; onClose: () => void; onOtherProfile: () => void; onBusy?: (busy:boolean)=>void;
 }) {
   const [draft, setDraft] = useState(() => scalpTemplate(trade));
@@ -60,7 +60,7 @@ export default function ScalpYamlEntry({ instruments, categories, trade, onSaved
     if (!parsed.payload || saving) return;
     setSaving(true); setError('');
     try {
-      const payload = parsed.payload;
+      const payload = {...parsed.payload,...participation};
       let id=savedId;
       if (id) await updateTrade(id,payload); else {id=(await createTrade(payload)).id;setSavedId(id);}
       // Keep successful uploads out of the retry queue so a failed upload cannot
@@ -95,7 +95,7 @@ export default function ScalpYamlEntry({ instruments, categories, trade, onSaved
       <label htmlFor="scalp-comments">Comments</label><textarea id="scalp-comments" className="textarea" value={comments} onChange={e => setCommentText(e.target.value)} disabled={saving} placeholder="Your comments about this trade" />
       <details open><summary>Tags</summary>{categories.map(c => <div key={c.id} style={{marginTop:10}}><strong>{c.name}</strong><div className="tags-grid">{c.tags.map(t => <button type="button" key={t.id} className="tag-pill" aria-pressed={tags.includes(t.id)} disabled={saving} style={{opacity:tags.includes(t.id)?1:0.55,cursor:'pointer'}} onClick={() => setTags(v => v.includes(t.id)?v.filter(id=>id!==t.id):[...v,t.id])}>{t.name}</button>)}</div></div>)}</details>
       {parsed.errors.length > 0 && <div role="status"><details><summary>Complete {parsed.errors.length} details</summary><ul>{parsed.errors.map((e,i) => <li key={i}>{e}</li>)}</ul></details></div>}
-      {parsed.payload && <p role="status">{instruments.find(i=>i.id===parsed.payload!.instrumentId)?.name} · {parsed.payload.quantity} units · Net P&amp;L: {fmtPnl(parsed.pnl!)} · Ready to save</p>}
+      {parsed.payload && <p role="status">{instruments.find(i=>i.id===parsed.payload!.instrumentId)?.name} · {parsed.payload.quantity} units · {participation.participation && participation.participation!=='taken'?'Hypothetical net P&L (excluded)':'Net P&L'}: {fmtPnl(parsed.pnl!)} · Ready to save</p>}
       {error && <p role="alert" className="rule-warning">{error}</p>}
       <section aria-label="Trade screenshots"><h4>Screenshots</h4><div className="dropzone" role="button" tabIndex={0} aria-label="Paste screenshot" onClick={e=>e.currentTarget.focus()}>Copy a screenshot, click here and press <strong>Ctrl+V</strong>. Pasted screenshots are saved with the trade.</div><div className="snapshot-grid">{images.map(s=><a key={s.id} href={snapshotUrl(s.filePath)} target="_blank" rel="noreferrer"><img style={{maxWidth:160}} src={snapshotUrl(s.filePath)} alt={'Trade screenshot'} /></a>)}{pending.map((p,i)=><div key={p.url}><img style={{maxWidth:160}} src={p.url} alt={`Pasted screenshot ${i+1}`} /><button type="button" className="btn btn-sm" disabled={saving} onClick={()=>{setPending(v=>v.filter(x=>x!==p));URL.revokeObjectURL(p.url);}}>Remove pasted screenshot</button></div>)}</div></section>
     </div>

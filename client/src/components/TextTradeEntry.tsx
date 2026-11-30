@@ -2,12 +2,13 @@ import ScalpYamlEntry from './ScalpYamlEntry';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { createTrade, fetchProfiles } from '../api';
-import type { Instrument, TagCategory, TradeProfile } from '../types';
+import type { Instrument, TagCategory, TradeProfile, Trade } from '../types';
 import { parseTextTrade, selectedTextTags, toggleTextTag, tradeTemplate } from '../utils/textTrade';
 import { fmtPnl } from '../utils/format';
 import { subscribeProfileChanges } from '../utils/profileEvents';
 
 interface Props {
+  participation:Partial<Trade>;
   instruments: Instrument[];
   categories: TagCategory[];
   ready: boolean;
@@ -22,7 +23,7 @@ interface Props {
 
 const istTime = (value?: string | null) => value ? new Date(Date.parse(value) + 330 * 60000).toISOString().slice(0,16).replace('T', ' ') : 'Not recorded';
 
-export default function TextTradeEntry({ instruments, categories, ready, loadError: configError, draft, onDraft, saving, onSaving, onSaved, onClose }: Props) {
+export default function TextTradeEntry({ participation, instruments, categories, ready, loadError: configError, draft, onDraft, saving, onSaving, onSaved, onClose }: Props) {
   const [profiles, setProfiles] = useState<TradeProfile[]>([]);
   const [profile, setProfile] = useState('prop');
   const [loadError, setLoadError] = useState('');
@@ -43,7 +44,7 @@ export default function TextTradeEntry({ instruments, categories, ready, loadErr
     const unsubscribe = subscribeProfileChanges(refresh);
     return () => { active = false; unsubscribe(); };
   }, []);
-  const context = useMemo(() => ({ instruments, categories, profiles }), [instruments, categories, profiles]);
+  const context = useMemo(() => ({ participation, instruments, categories, profiles }), [instruments, categories, profiles]);
   const loaded = ready && profiles.length > 0;
   useEffect(() => {
     if (loaded && !initialized.current) {
@@ -95,13 +96,13 @@ export default function TextTradeEntry({ instruments, categories, ready, loadErr
     onSaving(true);
     setSaveError('');
     try {
-      await createTrade(result.payload);
+      await createTrade({...result.payload,...participation});
       toast.success('Trade added');
       onDraft(''); onSaved(); onClose();
     } catch (e) { setSaveError((e as Error).message); toast.error((e as Error).message); }
     finally { onSaving(false); }
   }
-  if(profile==='options_scalping_capture')return <ScalpYamlEntry instruments={instruments} categories={categories} onBusy={onSaving} onSaved={onSaved} onClose={onClose} onOtherProfile={()=>setProfile('prop')} />;
+  if(profile==='options_scalping_capture')return <ScalpYamlEntry participation={participation} instruments={instruments} categories={categories} onBusy={onSaving} onSaved={onSaved} onClose={onClose} onOtherProfile={()=>setProfile('prop')} />;
   return <div className="text-trade-entry">
     <div className="modal-body">
     <p className="text-muted">Edit the YAML below or load a .yaml / .txt file. Lines beginning with # are comments. Times are IST. Form and Text keep separate drafts; this tab creates the text draft.</p>
@@ -134,7 +135,7 @@ export default function TextTradeEntry({ instruments, categories, ready, loadErr
       {loaded && parsed.errors.length > 0 && <><strong>Complete or correct these details</strong><ul>{parsed.errors.map((error, i) => <li key={i}>{error}</li>)}</ul></>}
       {p && <><strong>Ready to create</strong><p>{profiles.find(x => x.id === p.profile)?.name} · {instruments.find(i => i.id === p.instrumentId)?.name} · {p.direction} · {p.status}</p>
         <p>Entry (IST): {istTime(p.entryDateTime)} · {p.framework?.legs.length ? `${p.framework.legs.length} legs` : `Quantity ${p.quantity} @ ${p.entryPrice}`}</p>
-        <p>Selected tags: {categories.flatMap(c => c.tags.filter(t => p.tags?.includes(t.id)).map(t => `${c.name}: ${t.name}`)).join(', ') || 'None'} · Net P&amp;L: {parsed.pnl == null ? '—' : fmtPnl(parsed.pnl)}</p>
+        <p>Selected tags: {categories.flatMap(c => c.tags.filter(t => p.tags?.includes(t.id)).map(t => `${c.name}: ${t.name}`)).join(', ') || 'None'} · {participation.participation && participation.participation!=='taken'?'Hypothetical net P&L (excluded)':'Net P&L'}: {parsed.pnl == null ? '—' : fmtPnl(parsed.pnl)}</p>
         {p.profile === 'options_scalping' && p.exitDateTime && new Date(Date.parse(p.entryDateTime!) + 330 * 60000).toISOString().slice(0,10) !== new Date(Date.parse(p.exitDateTime) + 330 * 60000).toISOString().slice(0,10) && <p className="rule-warning">Rule violation: this options scalp was held overnight.</p>}
         <details><summary>Full trade preview</summary>
           <p>Account: {p.account} · Strategy: {p.strategy || 'Not recorded'} · Holding style: {p.holdingStyle} · Asset: {p.assetType}</p>

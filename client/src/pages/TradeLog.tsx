@@ -9,6 +9,8 @@ import { profileNames } from '../components/FrameworkFields';
 import TradeViewer from '../components/TradeViewer';
 import TradeForm from '../components/TradeForm';
 
+import {participationLabels,isTaken} from '../../../shared/participation.js';
+
 type ViewMode = 'table' | 'card';
 type SortKey = 'entryDateTime' | 'instrumentName' | 'direction' | 'pnl' | 'status' | 'quantity';
 
@@ -19,6 +21,7 @@ export default function TradeLog() {
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<ViewMode>('card');
 
+  const [participation,setParticipation]=useState('');
   const [filterProfile, setFilterProfile] = useState('');
   const [filterAccount, setFilterAccount] = useState('');
   // Filters
@@ -79,6 +82,7 @@ export default function TradeLog() {
   const filteredTrades = useMemo(() => {
     return trades
       .filter(t => {
+        if(participation && (participation==='observed'?isTaken(t):(t.participation||'taken')!==participation))return false;
         if (filterProfile && t.profile !== filterProfile) return false;
         if (filterAccount && t.account !== filterAccount) return false;
         if (filterDateFrom && istDateKey(t.entryDateTime) < filterDateFrom) return false;
@@ -95,7 +99,7 @@ export default function TradeLog() {
         const cmp = typeof av === 'number' && typeof bv === 'number' ? av - bv : String(av).localeCompare(String(bv));
         return sortAsc ? cmp : -cmp;
       });
-  }, [trades, filterProfile, filterAccount, filterDateFrom, filterDateTo, filterStatus, filterContract, filterInstrument, filterTag, sortKey, sortAsc]);
+  }, [trades, participation, filterProfile, filterAccount, filterDateFrom, filterDateTo, filterStatus, filterContract, filterInstrument, filterTag, sortKey, sortAsc]);
 
   // Keep latest filtered list in a ref so the keyboard handler never goes stale,
   // and clamp the card cursor when filters shrink the list.
@@ -152,7 +156,7 @@ export default function TradeLog() {
       </div>
 
       {/* Filters */}
-      <div className="filters-bar">
+      <div className="filters-bar"><label className="form-field">Participation<select aria-label="Participation filter" className="select" value={participation} onChange={e=>setParticipation(e.target.value)}><option value="">All records</option><option value="observed">Observed trades only</option>{Object.entries(participationLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
         <div className="form-field"><label>Profile</label><select className="select" value={filterProfile} onChange={e => setFilterProfile(e.target.value)}><option value="">All profiles</option>{Object.entries(profileNames).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></div>
         <div className="form-field"><label>Account</label><select className="select" value={filterAccount} onChange={e => setFilterAccount(e.target.value)}><option value="">All accounts</option>{[...new Set(trades.map(t => t.account || 'Personal'))].map(a => <option key={a}>{a}</option>)}</select></div>
         <div className="form-field">
@@ -247,12 +251,12 @@ export default function TradeLog() {
                     <td style={{ fontSize: 12 }}>{fmtIST(t.entryDateTime)}</td>
                     <td>{t.instrumentName}<small style={{display:'block',color:'#94a3b8'}}>{profileNames[t.profile || 'prop']} · {t.strategy || t.assetType}</small></td>
                     <td><span className={`chip ${t.direction === 'Long' ? 'chip-long' : 'chip-short'}`}>{t.direction}</span></td>
-                    <td>{t.quantity}</td>
+                    <td>{t.quantity}<small style={{display:'block'}}>{participationLabels[t.participation||'taken']}</small></td>
                     <td style={{ fontVariantNumeric: 'tabular-nums' }}>{t.entryPrice}</td>
                     <td style={{ fontVariantNumeric: 'tabular-nums', color: '#f87171' }}>{t.slPrice ?? '—'}</td>
                     <td style={{ fontVariantNumeric: 'tabular-nums', color: '#34d399' }}>{t.targetPrice ?? '—'}</td>
                     <td style={{ fontVariantNumeric: 'tabular-nums' }}>{t.exitPrice ?? '—'}</td>
-                    <td className={pnlClass(t.pnl)} style={{ fontWeight: 600 }}>{fmtPnl(t.pnl)}</td>
+                    <td className={pnlClass(t.pnl)} style={{ fontWeight: 600 }}>{!isTaken(t)&&<small>Hypothetical </small>}{fmtPnl(t.pnl)}</td>
                     <td><span className={`chip ${t.status === 'Open' ? 'chip-open' : 'chip-closed'}`}>{t.status}</span></td>
                     <td style={{ whiteSpace: 'normal' }}>
                       {(t.tagNames ?? []).length > 0 ? (
@@ -319,7 +323,7 @@ export default function TradeLog() {
                             <span className={`chip ${t.status === 'Open' ? 'chip-open' : 'chip-closed'}`}>{t.status}</span>
                           </div>
                         </div>
-                        <div className="trade-card-meta">
+                        <div className="trade-card-meta"><span>{participationLabels[t.participation||'taken']}</span>
                           <span>{fmtIST(t.entryDateTime)}</span>
                           <span>Qty {t.quantity} · {t.contractType}</span>
                         </div>
@@ -331,7 +335,7 @@ export default function TradeLog() {
                           </div>
                         )}
                         <div className={`trade-card-pnl ${pnlClass(t.pnl)}`}>
-                          {fmtPnl(t.pnl)}
+                          {!isTaken(t)&&<small>Hypothetical </small>}{fmtPnl(t.pnl)}
                           {t.plannedRisk && t.pnl != null ? <small> · {(t.pnl / t.plannedRisk).toFixed(2)}R</small> : null}
                           {t.status === 'Open' && t.framework?.legs.length ? <small style={{display:'block'}}>Realised {fmtPnl(t.realisedPnl)} · Unrealised {fmtPnl(t.unrealisedPnl)}</small> : null}
                         </div>

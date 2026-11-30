@@ -1,3 +1,4 @@
+import ParticipationFields from './ParticipationFields';
 import ScalpYamlEntry from './ScalpYamlEntry';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
@@ -54,6 +55,7 @@ export default function TradeForm({ open, trade, onClose, onSaved }: Props) {
   const [textDraft, setTextDraft] = useState('');
   const [textReady, setTextReady] = useState(false);
   const [textLoadError, setTextLoadError] = useState('');
+  const [participation,setParticipation]=useState<Partial<Trade>>({participation:'taken',skipReason:'',identifiedAfterOutcome:false});
   const [extra, setExtra] = useState<Partial<Trade>>({ profile:'prop', holdingStyle:'Intraday', assetType:'CFD', account:'Personal', costs:0, framework:emptyFramework() });
   const [form, setForm] = useState<FormState>(emptyForm());
   const [instruments, setInstruments] = useState<Instrument[]>([]);
@@ -66,6 +68,7 @@ export default function TradeForm({ open, trade, onClose, onSaved }: Props) {
 
   useEffect(() => {
     if (!open) return;
+    setParticipation({participation:trade?.participation||'taken',skipReason:trade?.skipReason||'',identifiedAfterOutcome:!!trade?.identifiedAfterOutcome});
     setMode('form');
     setTextReady(false);
     setTextLoadError('');
@@ -156,7 +159,7 @@ export default function TradeForm({ open, trade, onClose, onSaved }: Props) {
     if (!legs.length && (!form.quantity || isNaN(Number(form.quantity)))) return toast.error('Quantity is required');
 
     const payload = {
-      ...extra,
+      ...extra,...participation,
       instrumentId: Number(form.instrumentId),
       direction: form.direction,
       contractType: (extra.assetType || form.contractType) as Trade['contractType'],
@@ -196,15 +199,16 @@ export default function TradeForm({ open, trade, onClose, onSaved }: Props) {
           <button className="icon-btn" onClick={onClose} disabled={saving}><X size={16} /></button>
         </div>
 
+        <ParticipationFields value={participation} onChange={setParticipation} disabled={saving} />
         {!trade && extra.profile !== 'options_scalping_capture' && <div className="trade-entry-tabs" role="tablist" aria-label="Trade entry method">
           <button id="trade-form-tab" type="button" role="tab" aria-selected={mode === 'form'} aria-controls="trade-form-panel" className={`btn ${mode === 'form' ? 'btn-primary' : ''}`} disabled={saving} onClick={() => setMode('form')}>Form</button>
           <button id="trade-text-tab" type="button" role="tab" aria-selected={mode === 'text'} aria-controls="trade-text-panel" className={`btn ${mode === 'text' ? 'btn-primary' : ''}`} disabled={saving} onClick={() => setMode('text')}>Text</button>
         </div>}
         {!trade && extra.profile !== 'options_scalping_capture' && <div id="trade-text-panel" role="tabpanel" aria-labelledby="trade-text-tab" hidden={mode !== 'text'} className="text-trade-panel">
-          <TextTradeEntry instruments={instruments} categories={categories} ready={textReady} loadError={textLoadError} draft={textDraft} onDraft={setTextDraft} saving={saving} onSaving={setSaving} onSaved={onSaved} onClose={onClose} />
+          <TextTradeEntry participation={participation} instruments={instruments} categories={categories} ready={textReady} loadError={textLoadError} draft={textDraft} onDraft={setTextDraft} saving={saving} onSaving={setSaving} onSaved={onSaved} onClose={onClose} />
         </div>}
 
-        {extra.profile === 'options_scalping_capture' && <ScalpYamlEntry instruments={instruments} categories={categories} trade={trade} onBusy={setSaving} onSaved={onSaved} onClose={onClose} onOtherProfile={()=>setExtra(v=>({...v,profile:'prop',assetType:'CFD',framework:emptyFramework()}))} />}
+        {extra.profile === 'options_scalping_capture' && <ScalpYamlEntry participation={participation} instruments={instruments} categories={categories} trade={trade} onBusy={setSaving} onSaved={onSaved} onClose={onClose} onOtherProfile={()=>setExtra(v=>({...v,profile:'prop',assetType:'CFD',framework:emptyFramework()}))} />}
         <form id="trade-form-panel" role="tabpanel" aria-labelledby={!trade ? 'trade-form-tab' : undefined} hidden={extra.profile === 'options_scalping_capture' || (!trade && mode !== 'form')} onSubmit={handleSubmit}>
           <div className="modal-body">
             <FrameworkFields value={extra} onChange={setExtra} />
@@ -292,7 +296,7 @@ export default function TradeForm({ open, trade, onClose, onSaved }: Props) {
 
               <div className="form-field" style={{ justifyContent: 'flex-end' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', fontSize: 13 }}>
-                  <span className="text-muted">Net PnL (auto):</span>
+                  <span className="text-muted">{participation.participation && participation.participation!=='taken'?'Hypothetical net P&L (excluded):':'Net PnL (auto):'}</span>
                   <span className={pnlClass(pnl)} style={{ fontSize: 18, fontWeight: 700 }}>{pnl != null ? fmtPnl(pnl) : '—'}</span>
                 </div>
               </div>

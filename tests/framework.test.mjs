@@ -1,3 +1,4 @@
+import {selectParticipation} from '../shared/participation.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -99,6 +100,31 @@ try {
   assert.equal((await request('/api/trades')).length,count,'Failed write must roll back');
   await request('/api/trades/'+id,'DELETE'); await request('/api/trades/'+id,'GET',undefined,404);
   const snapshot = await fetch(base+'/api/trades/999999/snapshots',{method:'POST',headers:{Authorization:'Basic '+Buffer.from('test:test-password').toString('base64')}}); assert.equal(snapshot.status,404);
+  const actualRows=await request('/api/trades');
+  assert.ok(actualRows.every(t=>t.participation==='taken'));
+  const actualNet=selectParticipation(actualRows).reduce((sum,t)=>sum+(t.pnl||0),0);
+  const observation={...common,profile:'cash',assetType:'Equity',contractType:'Equity',skipReason:'Conflicting signals',identifiedAfterOutcome:true};
+  const observedIds=[];
+  for(const participation of ['skipped_uncertain','missed','skipped_rule_based']){
+    const saved=await request('/api/trades','POST',{...observation,participation});observedIds.push(saved.id);
+    const row=await request('/api/trades/'+saved.id);assert.equal(row.participation,participation);assert.equal(row.skipReason,observation.skipReason);assert.equal(row.identifiedAfterOutcome,true);assert.ok(Number.isFinite(row.pnl));
+  }
+  const rows=await request('/api/trades');
+  assert.equal(selectParticipation(rows).length,actualRows.length);assert.equal(selectParticipation(rows).reduce((sum,t)=>sum+(t.pnl||0),0),actualNet);
+  assert.equal(selectParticipation(rows,'observed').length,3);assert.equal(selectParticipation(rows,'missed').length,1);
+  assert.equal((await request('/api/trades?participation=observed')).length,3);assert.equal((await request('/api/trades?participation=taken')).length,actualRows.length);
+  await request('/api/trades?participation=bad','GET',undefined,400);
+  await request('/api/trades','POST',{...observation,participation:'missed',skipReason:'  '},400);
+  await request('/api/trades','POST',{...observation,participation:'invalid'},400);
+  await request('/api/trades','POST',{...observation,participation:'missed',identifiedAfterOutcome:'false'},400);
+  const observed=await request('/api/trades/'+observedIds[0]);
+  const {participation:removed,skipReason:removedReason,identifiedAfterOutcome:removedFlag,...legacyUpdate}=observed;
+  await request('/api/trades/'+observed.id,'PUT',{...legacyUpdate,comments:'Preserve classification on old clients'});
+  assert.equal((await request('/api/trades/'+observed.id)).participation,removed);
+  await request('/api/trades/'+observed.id,'PUT',{...observed,participation:'taken',identifiedAfterOutcome:false});
+  assert.equal(selectParticipation(await request('/api/trades')).length,actualRows.length+1);
+  assert.equal(selectParticipation([{pnl:10},{pnl:999,participation:'missed'}]).length,1);
+  console.log('Participation: all classes, validation, edit preservation, filters and actual/hypothetical accounting separation passed');
   console.log('PASS: four profiles, multi-leg P&L, partial exits, validation, template history, rollback, tag persistence/unselection, auth, production SPA serving');
 } catch (e) { console.error(logs); throw e; }
 finally { if (child.exitCode === null && child.signalCode === null) { const stopped = new Promise(r=>child.once('exit',r)); child.kill(); await stopped; } await rm(dir,{recursive:true,force:true}); }
