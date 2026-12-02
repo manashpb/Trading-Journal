@@ -1,3 +1,4 @@
+import {tradePointResult} from '../../../shared/payoff-metrics.js';
 import {participationLabels,isTaken} from '../../../shared/participation.js';
 import {contextKeys} from '../utils/scalpYaml';
 import {scalpLabels,basisLabels} from '../utils/scalpFields';
@@ -74,6 +75,7 @@ export default function TradeViewer({ trade, position, count, onNavigate, onClos
 
   const loaded = detail?.id === trade.id ? detail : null;
   const current = loaded || trade;
+  const pointResult = tradePointResult(current);
   const paths = loaded ? loaded.snapshots?.map(s => s.filePath) || [] : trade.snapshotPaths || [];
   const image = paths[imageIndex];
   const fields = (current.framework?.fields || []).filter(field => {
@@ -108,6 +110,9 @@ export default function TradeViewer({ trade, position, count, onNavigate, onClos
             ['Entry time (IST)', fmtIST(current.entryDateTime)], ['Exit time (IST)', fmtIST(current.exitDateTime)], ['Entry price', current.entryPrice], ['Exit price', current.exitPrice ?? '—'],
             ['Quantity', current.quantity], ['Stop / target', `${current.slPrice ?? '—'} / ${current.targetPrice ?? '—'}`], ['Gross P&L', fmtPnl(current.grossPnl)],
             ['Costs', fmtMoney(current.totalCosts ?? current.costs)], [isTaken(current)?'Net P&L':'Hypothetical net P&L (excluded)', fmtPnl(current.pnl)], ['Planned risk', fmtMoney(current.plannedRisk)],
+            ['Points gained (gross)', pointResult.points == null ? '—' : pointResult.points.toFixed(2)],
+            ['Initial risk points', pointResult.riskPoints == null ? '—' : pointResult.riskPoints.toFixed(2)],
+            ['Point-based trade RR', pointResult.rr == null ? '—' : pointResult.rr.toFixed(2) + 'R'],
             ['R multiple', current.pnl != null && current.plannedRisk ? (current.pnl / current.plannedRisk).toFixed(2) + 'R' : '—'],
             ['Capital / margin', fmtMoney(current.capitalCommitted)], ['Realised P&L', fmtPnl(current.realisedPnl)], ['Unrealised P&L', fmtPnl(current.unrealisedPnl)]
           ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
