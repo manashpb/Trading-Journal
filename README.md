@@ -112,3 +112,5 @@ The Trade Log filters all records, Taken, each observed class, or all observed s
 ### RR calculation
 
 Vanilla shows average winning net P&L / average losing net P&L. Lot-normalized shows both average signed price points and the arithmetic mean of each trade's points / initial stop distance. Price movement already normalizes position size, including quantities recorded as units or lots. Losses and break-even trades remain in the per-trade averages. Points exclude costs and use option premium prices for options. Missing/invalid stops exclude RR only; missing prices and leg-based strategies exclude both. The panel includes each trade's points, risk points and RR with exclusion reasons. Compare the same instrument for average points. Existing planned-risk R metrics retain their definition.
+
+The trade-wise RR bar plot shows each closed trade in exit-time order, with gain/loss colors, a zero baseline, average RR reference line, hover details and an exact-values table. It follows the same filtered trades as the RR panel. Missing RR stays as a gap; the plot always uses point-based trade RR, including in Vanilla mode.
