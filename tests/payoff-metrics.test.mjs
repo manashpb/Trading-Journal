@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {payoffMetrics} from '../shared/payoff-metrics.js';
+const trade=(pnl,quantity=1,extra={})=>({status:'Closed',pnl,quantity,...extra});
+const trades=[trade(100,1),trade(1000,10),trade(-100,1),trade(-100,10),trade(0),trade(999,1,{status:'Open'})];
+assert.equal(payoffMetrics(trades).rr,5.5);
+assert.equal(payoffMetrics(trades,'lot').rr,100/55);
+assert.equal(payoffMetrics([trade(100,1),trade(-200,2)],'lot').rr,1);
+assert.equal(payoffMetrics([trade(100)]).rr,null);
+assert.equal(payoffMetrics([trade(0)]).rr,null);
+assert.equal(payoffMetrics([trade(null)]).count,0);
+assert.equal(payoffMetrics([trade(1,0),trade(1,NaN),trade(1,1,{framework:{legs:[{}]}})],'lot').excluded,3);
+assert.equal(payoffMetrics([trade(1,1,{framework:{legs:[]}})],'lot').count,1);
+assert.equal(payoffMetrics(trades,'lot').avgLoss,55);
+console.log('Payoff RR tests passed');
